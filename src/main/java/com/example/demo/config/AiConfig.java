@@ -5,11 +5,20 @@ import org.springframework.context.annotation.Configuration;
 
 import com.example.demo.service.BankingAssistant;
 import com.example.demo.service.BankingTools;
+import com.example.demo.service.DocumentAssistant;
 
+import dev.langchain4j.data.segment.TextSegment;
 import dev.langchain4j.memory.ChatMemory;
 import dev.langchain4j.memory.chat.MessageWindowChatMemory;
+import dev.langchain4j.model.embedding.EmbeddingModel;
+import dev.langchain4j.model.embedding.onnx.allminilml6v2.AllMiniLmL6V2EmbeddingModel;
 import dev.langchain4j.model.openai.OpenAiChatModel;
+import dev.langchain4j.rag.content.retriever.ContentRetriever;
+import dev.langchain4j.rag.content.retriever.EmbeddingStoreContentRetriever;
 import dev.langchain4j.service.AiServices;
+import dev.langchain4j.store.embedding.EmbeddingStore;
+import dev.langchain4j.store.embedding.inmemory.InMemoryEmbeddingStore;
+import dev.langchain4j.store.embedding.pgvector.PgVectorEmbeddingStore;
 
 @Configuration
 public class AiConfig {
@@ -32,6 +41,42 @@ public class AiConfig {
             .chatLanguageModel(chatModel)
             .chatMemory(chatMemory)
             .tools(bankingTools)
+            .build();
+    }
+    @Bean
+    public EmbeddingModel embeddingModel() {
+        return new AllMiniLmL6V2EmbeddingModel();
+    }
+
+    @Bean
+    public EmbeddingStore<TextSegment> embeddingStore() {
+        return PgVectorEmbeddingStore.builder()
+            .host("localhost")
+            .port(5455)
+            .database("vectordb")
+            .user("vectoruser")
+            .password("vectorpass")
+            .table("document_embeddings")
+            .dimension(384)
+            .createTable(true)
+            .dropTableFirst(false)
+            .build();
+    }
+
+    @Bean
+    public DocumentAssistant documentAssistant(OpenAiChatModel chatModel,
+                                               EmbeddingModel embeddingModel,
+                                               EmbeddingStore<TextSegment> embeddingStore) {
+        ContentRetriever retriever = EmbeddingStoreContentRetriever.builder()
+            .embeddingStore(embeddingStore)
+            .embeddingModel(embeddingModel)
+            .maxResults(3)
+            .minScore(0.4)
+            .build();
+
+        return AiServices.builder(DocumentAssistant.class)
+            .chatLanguageModel(chatModel)
+            .contentRetriever(retriever)
             .build();
     }
 }
