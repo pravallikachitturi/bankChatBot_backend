@@ -1,5 +1,6 @@
 package com.example.demo.service;
 
+import dev.langchain4j.service.Result;
 import dev.langchain4j.service.SystemMessage;
 
 public interface DocumentAssistant {
@@ -10,5 +11,5 @@ public interface DocumentAssistant {
         "I couldn't find that in the uploaded document."
         Never guess or use outside knowledge.
         """)
-    String answer(String question);
+    Result<String> answer(String question);
 }

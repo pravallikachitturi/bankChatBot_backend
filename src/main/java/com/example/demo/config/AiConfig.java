@@ -5,6 +5,7 @@ import org.springframework.context.annotation.Configuration;
 
 import com.example.demo.service.BankingAssistant;
 import com.example.demo.service.BankingTools;
+import com.example.demo.service.ComplaintClassifier;
 import com.example.demo.service.DocumentAssistant;
 
 import dev.langchain4j.data.segment.TextSegment;
@@ -46,6 +47,12 @@ public class AiConfig {
     @Bean
     public EmbeddingModel embeddingModel() {
         return new AllMiniLmL6V2EmbeddingModel();
+    }
+    @Bean
+    public ComplaintClassifier complaintClassifier(OpenAiChatModel chatModel) {
+        return AiServices.builder(ComplaintClassifier.class)
+            .chatLanguageModel(chatModel)
+            .build();
     }
 
     @Bean
