@@ -6,6 +6,7 @@ import org.springframework.context.annotation.Configuration;
 import com.example.demo.service.BankingAssistant;
 import com.example.demo.service.BankingTools;
 import com.example.demo.service.ComplaintClassifier;
+import com.example.demo.service.ComplaintResponder;
 import com.example.demo.service.DocumentAssistant;
 
 import dev.langchain4j.data.segment.TextSegment;
@@ -18,6 +19,7 @@ import dev.langchain4j.rag.content.retriever.ContentRetriever;
 import dev.langchain4j.rag.content.retriever.EmbeddingStoreContentRetriever;
 import dev.langchain4j.service.AiServices;
 import dev.langchain4j.store.embedding.EmbeddingStore;
+import dev.langchain4j.store.embedding.filter.MetadataFilterBuilder;
 import dev.langchain4j.store.embedding.inmemory.InMemoryEmbeddingStore;
 import dev.langchain4j.store.embedding.pgvector.PgVectorEmbeddingStore;
 
@@ -86,4 +88,22 @@ public class AiConfig {
             .contentRetriever(retriever)
             .build();
     }
+    @Bean
+    public ComplaintResponder complaintResponder(OpenAiChatModel chatModel,
+                                                 EmbeddingModel embeddingModel,
+                                                 EmbeddingStore<TextSegment> embeddingStore) {
+        ContentRetriever policyRetriever = EmbeddingStoreContentRetriever.builder()
+            .embeddingStore(embeddingStore)
+            .embeddingModel(embeddingModel)
+            .filter(MetadataFilterBuilder.metadataKey("source").isEqualTo("omplaint Handling Policy.pdf"))
+            .maxResults(3)
+            .minScore(0.5)
+            .build();
+
+        return AiServices.builder(ComplaintResponder.class)
+            .chatLanguageModel(chatModel)
+            .tools(bankingTools)
+            .contentRetriever(policyRetriever)
+            .build();
+    } 
 }

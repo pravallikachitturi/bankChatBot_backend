@@ -5,3 +5,5 @@ INSERT IGNORE INTO bank_transaction (transaction_id, account_id, transaction_typ
 INSERT IGNORE INTO bank_transaction (transaction_id, account_id, transaction_type, amount, description, transaction_date) VALUES ('TXN003', 'ACC001', 'DEBIT', 1200.00, 'Online shopping', '2026-11-10 18:45:00');
 INSERT IGNORE INTO bank_transaction (transaction_id, account_id, transaction_type, amount, description, transaction_date) VALUES ('TXN004', 'ACC002', 'CREDIT', 60000.00, 'Client payment', '2026-11-03 11:00:00');
 INSERT IGNORE INTO bank_transaction (transaction_id, account_id, transaction_type, amount, description, transaction_date) VALUES ('TXN005', 'ACC002', 'DEBIT', 15000.00, 'Office rent', '2026-11-08 10:15:00');
+INSERT IGNORE INTO bank_transaction (transaction_id, account_id, transaction_type, amount, description, transaction_date) VALUES ('TXN006', 'ACC002', 'DEBIT', 800.00, 'Restaurant', '2026-11-12 13:00:00');
+INSERT IGNORE INTO bank_transaction (transaction_id, account_id, transaction_type, amount, description, transaction_date) VALUES ('TXN007', 'ACC002', 'DEBIT', 800.00, 'Restaurant', '2026-11-12 13:02:00');
