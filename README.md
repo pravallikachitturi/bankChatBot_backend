@@ -236,3 +236,100 @@ Held-out evaluation set and a regression check on every change.
 Kafka for asynchronous complaint processing, with retries and a dead-letter topic.
 Docker Compose for the full stack and deployment on AWS.
 Authentication, PII masking, and request logging with token and cost tracking.
+Asynchronous processing with Kafka
+
+The synchronous endpoint (/handle) makes the caller wait for several LLM calls and fails when the LLM provider rate-limits. For real traffic, complaints go through a Kafka queue instead.
+
+Client ──POST /api/complaints/submit──> API ──> Kafka topic "complaints"
+              (202 Accepted + trackingId)              │
+                                                       ▼
+                                   ComplaintConsumer (background)
+                                                       │
+                                   classify -> allow-list routing -> RAG reply
+                                                       │
+                                    ┌──────────────────┴─────────────────┐
+                                    ▼                                    ▼
+                         AUTO_REPLIED / logged              Review queue (MySQL)
+                                                       
+                 on failure: retry 3x (20s, 40s, 80s) -> topic "complaints.DLT"
+Item	Detail
+Producer endpoint	POST /api/complaints/submit returns 202 Accepted with {"trackingId": "...", "status": "QUEUED"}
+Consumer	ComplaintConsumer (@KafkaListener, topic complaints) calls ComplaintService.process(request, true)
+Retries	DefaultErrorHandler with exponential backoff: 3 retries, 20s initial interval, x2 multiplier
+Dead-letter topic	complaints.DLT, used after retries are exhausted
+Topics	created at startup by KafkaConfig (1 partition, 1 replica)
+
+Example
+
+POST /api/complaints/submit
+{"customerName": "Rahul", "complaint": "My UPI payment of 800 rupees failed but money was deducted"}
+
+202 Accepted
+{"status": "QUEUED", "trackingId": "7ae8a86b-a0f5-44ba-b26b-025fdb966d16"}
+
+Complaints that need a human appear in the review queue: GET /api/complaints/review?status=PENDING.
+
+Verified behaviour: the API returns in well under a second regardless of LLM speed; a burst of complaints is processed one by one in the background; when the Kafka broker was stopped and restarted, the consumer reconnected and continued processing.
+
+LLM rate limits and error handling
+
+The free Groq tier allows 10 requests per minute for the model used here. One /handle call makes roughly 3 LLM calls (classification, tool-call round, final reply), so about 3 synchronous calls per minute exhaust the limit.
+
+Synchronous /handle: when the provider rate limit is hit, a global exception handler (GlobalExceptionHandler) returns 429 Too Many Requests with a Retry-After: 30 header and a clear message, instead of a bare 500.
+Asynchronous /submit: the Kafka consumer retries with backoff, so a burst is slowed down, not lost.
+Blank model replies: the model occasionally returns an empty message. ComplaintService retries once; if the reply is still blank, the complaint is sent to the review queue with the reason Empty draft reply from model. A blank reply is never sent as an AUTO_REPLIED result.
+
+Rule applied throughout: any failure or doubt routes to a human, never to a silent automatic reply.
+
+Run everything with Docker Compose
+
+One command starts the application, MySQL, PostgreSQL with pgvector, and Kafka.
+
+Prerequisites: Docker Desktop.
+
+1. Create a .env file in the project root (this file is git-ignored; never commit it):
+
+GROQ_API_KEY=<your Groq API key>
+DB_PASSWORD=<a password of your choice>
+
+2. Start the stack
+
+bash
+docker compose up --build
+Service	Image	Host port
+app	built from Dockerfile (Maven build, Java 21 JRE)	8080
+mysql	mysql:8 (database bankdb)	3307
+pgvector	pgvector/pgvector:pg16	5455
+kafka	apache/kafka:3.8.0 (KRaft, no ZooKeeper)	9092
+
+Inside the Compose network the app reaches the other services by name (mysql, pgvector, kafka:19092); connection settings are passed as environment variables, so the same image runs locally and on a server.
+
+3. Load the policy document. The vector store starts empty, so upload the policy PDF once. The form-data key must be file, and the file name must match the one used in the retriever filter in AiConfig:
+
+POST /api/docs/upload      (form-data: file = <policy PDF>)
+
+4. Try it
+
+POST /api/complaints/submit     (asynchronous, recommended)
+POST /api/complaints/handle     (synchronous, may return 429 under load)
+GET  /api/complaints/review?status=PENDING
+
+Stop with Ctrl+C; docker compose down removes containers but keeps data volumes (mysql_data, pg_data); add -v to wipe the data too.
+
+Updated limitations
+/submit returns a trackingId, but there is no endpoint yet to look up the result of a queued complaint (planned).
+The dead-letter topic is configured, but there is no tooling to inspect or replay dead-lettered messages yet.
+Kafka runs as a single broker with one partition: fine for a demo, not highly available and not horizontally scalable.
+Reply text and amounts are still not automatically evaluated; only category and routing are measured.
+The free LLM tier (10 requests/minute) limits throughput; production use would need a paid tier or a self-hosted model.
+Updated roadmap
+[x] Chat assistant with function calling
+[x] Document Q&A with RAG, metadata filtering and citations
+[x] Complaint handler: classification, policy retrieval, review queue
+[x] Evaluation harness (32 labelled cases)
+[x] Asynchronous processing with Kafka, retries and dead-letter topic
+[x] Docker Compose for the full stack
+[ ] Deploy to AWS (EC2 + Docker Compose)
+[ ] Result lookup endpoint for queued complaints (GET /api/complaints/status/{trackingId})
+[ ] Held-out evaluation set (10 new cases, labels fixed before running)
+[ ] Verify amounts in replies against the database
