@@ -1,6 +1,7 @@
 package com.example.demo.controller;
 
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -26,15 +27,25 @@ public class ComplaintController {
     private final ComplaintClassifier classifier;
     private final ComplaintService service;
     private final ReviewItemRepository reviewRepository;
+    private final org.springframework.kafka.core.KafkaTemplate<String, String> kafka;
+    private final com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
 
     public ComplaintController(ComplaintClassifier classifier,
                                ComplaintService service,
-                               ReviewItemRepository reviewRepository) {
+                               ReviewItemRepository reviewRepository,
+                               org.springframework.kafka.core.KafkaTemplate<String, String> kafka) {
         this.classifier = classifier;
         this.service = service;
         this.reviewRepository = reviewRepository;
+      
+        this.kafka = kafka;
     }
-
+    @PostMapping("/submit")
+    public ResponseEntity<Map<String, String>> submit(@RequestBody ComplaintRequest request) throws Exception {
+        String trackingId = java.util.UUID.randomUUID().toString();
+        kafka.send("complaints", trackingId, mapper.writeValueAsString(request));
+        return ResponseEntity.accepted().body(Map.of("trackingId", trackingId, "status", "QUEUED"));
+    }
     @PostMapping
     public ResponseEntity<ComplaintResult> classify(@RequestBody String complaint) {
         return ResponseEntity.ok(classifier.classify(complaint));

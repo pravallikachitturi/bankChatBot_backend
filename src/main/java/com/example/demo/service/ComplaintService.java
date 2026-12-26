@@ -60,15 +60,24 @@ public class ComplaintService {
 
         Result<String> reply = responder.respond(request.customerName(), request.complaint());
 
+        // the model sometimes returns a blank message: try once more
+        if (reply.content() == null || reply.content().isBlank()) {
+            reply = responder.respond(request.customerName(), request.complaint());
+        }
+
+        String content = reply.content() == null ? "" : reply.content();
+
         List<String> sources = reply.sources().stream()
             .map(c -> c.textSegment().text().substring(0,
                     Math.min(150, c.textSegment().text().length())))
             .toList();
 
         String reason = null;
-        if (sources.isEmpty()) {
+        if (content.isBlank()) {
+            reason = "Empty draft reply from model";
+        } else if (sources.isEmpty()) {
             reason = "No matching policy text retrieved";
-        } else if (reply.content().toLowerCase().contains("human agent")) {
+        } else if (content.toLowerCase().contains("human agent")) {
             reason = "Model could not resolve it and deferred to a human";
         }
 
@@ -76,10 +85,10 @@ public class ComplaintService {
         if (reason != null) {
             status = "SENT_TO_REVIEW";
             if (saveToQueue) {
-                saveReview(request, classification, reply.content(), reason);
+                saveReview(request, classification, content, reason);
             }
         }
-        return new ComplaintResponse(classification, reply.content(), sources, status, reason);
+        return new ComplaintResponse(classification, content, sources, status, reason);
     }
 
     private void saveReview(ComplaintRequest request, ComplaintResult classification,

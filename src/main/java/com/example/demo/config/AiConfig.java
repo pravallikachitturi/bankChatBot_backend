@@ -25,7 +25,10 @@ import dev.langchain4j.store.embedding.pgvector.PgVectorEmbeddingStore;
 
 @Configuration
 public class AiConfig {
-
+	@org.springframework.beans.factory.annotation.Value("${pgvector.host:localhost}")
+	private String pgHost;
+	@org.springframework.beans.factory.annotation.Value("${pgvector.port:5455}")
+	private int pgPort;
     private final BankingTools bankingTools;
 
     public AiConfig(BankingTools bankingTools) {
@@ -60,8 +63,8 @@ public class AiConfig {
     @Bean
     public EmbeddingStore<TextSegment> embeddingStore() {
         return PgVectorEmbeddingStore.builder()
-            .host("localhost")
-            .port(5455)
+            .host(pgHost)
+            .port(pgPort)
             .database("vectordb")
             .user("vectoruser")
             .password("vectorpass")
